@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MAPEO – Weather & Globe Explorer</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="public/output.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet" />
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Weather card background shimmer */
+        .weather-card {
+            background: linear-gradient(135deg, #1a6fa8cc 0%, #1e5fa0cc 40%, #1a4d8acc 100%);
+            backdrop-filter: blur(12px);
+        }
+
+        /* Bar chart bar animation */
+        .bar-item {
+            transition: opacity 0.2s ease;
+        }
+
+        .bar-item:hover {
+            opacity: 0.8;
+        }
+
+        /* Zoom control button hover */
+        .zoom-btn {
+            transition: background 0.15s ease, transform 0.1s ease;
+        }
+
+        .zoom-btn:hover {
+            background: rgba(255, 255, 255, 0.95);
+            transform: scale(1.08);
+        }
+
+        .zoom-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Hourly card hover */
+        .hour-card {
+            transition: background 0.15s ease, transform 0.15s ease;
+        }
+
+        .hour-card:hover {
+            background: #e5e7eb;
+            transform: translateY(-2px);
+        }
+
+        /* Search input focus ring */
+        .search-input:focus {
+            outline: none;
+        }
+
+        /* Scrollbar for 8-day section */
+        .day-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+
+        .day-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .day-scroll::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 2px;
+        }
+
+        /* ── Custom overlay scrollbar for right panel ── */
+        #right-panel {
+            /* hide native scrollbar everywhere */
+            scrollbar-width: none;
+            /* Firefox */
+            -ms-overflow-style: none;
+            /* IE/Edge */
+        }
+
+        #right-panel::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Chrome/Safari */
+
+        /* The floating track (just a visual rail on the right edge) */
+        #custom-scrollbar-track {
+            position: absolute;
+            top: 6px;
+            right: 4px;
+            bottom: 6px;
+            width: 4px;
+            border-radius: 4px;
+            background: transparent;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        /* The draggable thumb */
+        #custom-scrollbar-thumb {
+            position: absolute;
+            right: 0;
+            width: 4px;
+            border-radius: 4px;
+            background: rgba(100, 116, 139, 0.55);
+            /* slate-500/55 */
+            transition: background 0.2s ease;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        #custom-scrollbar-thumb:hover {
+            background: rgba(71, 85, 105, 0.80);
+        }
+
+        /* Visible state */
+        #custom-scrollbar-track.sb-visible {
+            opacity: 1;
+        }
+
+        /* Fade-out animation (applied via JS after 10s of inactivity) */
+        #custom-scrollbar-track.sb-fading {
+            opacity: 0;
+            transition: opacity 1.4s ease;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 w-screen h-screen overflow-hidden flex flex-col">
+
+    <!-- ═══════════════════════════════════════════════ TOP BAR ════════════════════════════════════════════════ -->
+    <header class="flex items-center justify-between px-4 py-3 bg-gray-100 z-10">
+        <!-- Search bar -->
+        <div class="flex items-center bg-white rounded-full shadow-sm px-4 py-2 gap-3 w-full max-w-md">
+            <input id="search-input" type="text" placeholder="Search a country or city"
+                class="search-input flex-1 text-sm text-gray-600 placeholder-gray-400 bg-transparent border-none" />
+            <button id="search-btn"
+                class="bg-blue-500 hover:bg-blue-600 active:scale-95 transition-all text-white rounded-full w-8 h-8 flex items-center justify-center flex-shrink-0">
+                <!-- Magnifier icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor" stroke-width="2.5">
+                    <circle cx="11" cy="11" r="7" />
+                    <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Settings icon -->
+        <button id="settings-btn" class="ml-4 text-gray-600 hover:text-gray-900 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+        </button>
+    </header>
+
+    <!-- ═══════════════════════════════════════════ MAIN CONTENT ═══════════════════════════════════════════════ -->
+    <main class="flex flex-1 overflow-hidden gap-0">
+
+        <!-- ──────────────────── LEFT: Globe / Three.js Placeholder ──────────────────── -->
+        <div class="relative flex-1 bg-black overflow-hidden rounded-tl-2xl rounded-bl-2xl">
+
+            <!-- ★ Three.js canvas goes here ★ -->
+            <div id="globe-canvas-placeholder"
+                class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900">
+                <!-- Decorative ring -->
+                <div
+                    class="w-48 h-48 rounded-full border-2 border-blue-400/30 flex items-center justify-center animate-pulse">
+                    <div class="w-36 h-36 rounded-full border border-blue-300/20 flex items-center justify-center">
+                        <div class="w-24 h-24 rounded-full border border-blue-200/10 flex items-center justify-center">
+                            <!-- Globe icon -->
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 text-blue-400/60" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                                <circle cx="12" cy="12" r="10" />
+                                <path
+                                    d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-5 text-blue-300/50 text-xs tracking-widest uppercase">Three.js Canvas</p>
+            </div>
+
+            <!-- Zoom / interaction controls -->
+            <div class="absolute left-4 top-1/2 -translate-y-1/2 flex flex-col gap-1 z-10">
+                <div class="bg-white/90 rounded-2xl shadow-lg p-1 flex flex-col gap-1">
+                    <!-- Zoom In -->
+                    <button id="zoom-in-btn"
+                        class="zoom-btn w-9 h-9 rounded-xl bg-white flex items-center justify-center text-gray-700 shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+                        </svg>
+                    </button>
+                    <!-- Zoom Out -->
+                    <button id="zoom-out-btn"
+                        class="zoom-btn w-9 h-9 rounded-xl bg-white flex items-center justify-center text-gray-700 shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" d="M5 12h14" />
+                        </svg>
+                    </button>
+                    <!-- Cursor / select mode -->
+                    <button id="cursor-btn"
+                        class="zoom-btn w-9 h-9 rounded-xl bg-white flex items-center justify-center text-gray-700 shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M4 0l16 12-7 1-4 8z" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ──────────────────── RIGHT PANEL ──────────────────── -->
+        <!-- Outer wrapper: relative so the custom scrollbar can be positioned inside -->
+        <div class="relative flex-shrink-0 h-full" style="width:24rem;">
+
+            <!-- Custom scrollbar (overlay, never pushes content) -->
+            <div id="custom-scrollbar-track">
+                <div id="custom-scrollbar-thumb"></div>
+            </div>
+
+            <!-- Scrollable inner panel -->
+            <div id="right-panel" class="w-full h-full flex flex-col gap-3 p-3 bg-gray-100 overflow-y-auto">
+
+                <!-- ── Current Weather Card ── -->
+                <div
+                    class="weather-card flex-shrink-0 relative rounded-2xl p-4 overflow-hidden shadow-md min-h-[170px]">
+
+                    <!-- City & Date -->
+                    <div class="flex justify-between items-start mb-1">
+                        <div>
+                            <p class="text-white font-bold text-base leading-tight">Lubumbashi</p>
+                            <p class="text-blue-200 text-sm">DRC</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-white text-sm font-medium">Thursday</p>
+                            <p class="text-blue-200 text-sm">26 Feb</p>
+                        </div>
+                    </div>
+
+                    <!-- Temp & Icon -->
+                    <div class="flex items-end justify-between mt-2">
+                        <div class="flex items-start">
+                            <span class="text-white font-extrabold" style="font-size: 5rem; line-height: 1;">28</span>
+                            <span class="text-white font-light text-3xl mt-3">°</span>
+                        </div>
+                        <div class="flex flex-col items-center mr-2">
+                            <!-- Partly cloudy emoji-style icon -->
+                            <div class="text-5xl leading-none">⛅</div>
+                            <p class="text-white font-semibold text-xs tracking-widest mt-1">CLOUDY</p>
+                        </div>
+                    </div>
+
+                    <!-- Stats row -->
+                    <div
+                        class="flex items-center justify-between mt-3 pt-2 border-t border-white/20 text-white text-xs gap-2">
+                        <!-- Humidity -->
+                        <div class="flex items-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-200" viewBox="0 0 24 24"
+                                fill="currentColor">
+                                <path d="M12 2C12 2 5 10.5 5 15.5a7 7 0 0014 0C19 10.5 12 2 12 2z" />
+                            </svg>
+                            <span>25%</span>
+                        </div>
+                        <!-- Wind -->
+                        <div class="flex items-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-200" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" d="M5 8h11a3 3 0 010 6H5" />
+                                <path stroke-linecap="round" d="M5 12h8a2 2 0 010 4H5" />
+                            </svg>
+                            <span>13 mph</span>
+                        </div>
+                        <!-- Unit toggle -->
+                        <div class="flex items-center gap-0.5 font-semibold">
+                            <span class="text-white">C°</span>
+                            <span class="text-blue-300/60 mx-0.5">/</span>
+                            <span class="text-blue-300/60">F°</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Hourly Forecast Row ── -->
+                <div class="bg-white rounded-2xl p-2 shadow-sm">
+                    <!-- Scrollable container -->
+                    <div id="hourly-forecast-container" class="flex items-center gap-1 overflow-x-auto"
+                        style="scrollbar-width: none; -ms-overflow-style: none;">
+                        <!-- JS will inject hourly cards here -->
+                    </div>
+                </div>
+
+                <!-- ── 8-Day Forecast ── -->
+                <div class="bg-white rounded-2xl shadow-sm flex-shrink-0 overflow-hidden">
+
+                    <!-- Header -->
+                    <div class="flex items-center gap-2 px-4 pt-4 pb-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-400" fill="none"
+                            viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                            <path d="M16 2v4M8 2v4M3 10h18" />
+                        </svg>
+                        <span class="text-gray-700 font-semibold text-sm">8 prochains jours</span>
+                        <!-- Legend -->
+                        <div class="ml-auto flex items-center gap-3 text-xs text-gray-400">
+                            <span class="flex items-center gap-1">
+                                <span class="inline-block w-3 h-1 rounded-full bg-orange-400"></span>Max
+                            </span>
+                            <span class="flex items-center gap-1">
+                                <span class="inline-block w-3 h-1 rounded-full bg-blue-400"></span>Min
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Scrollable forecast strip -->
+                    <div id="forecast-scroll" class="overflow-x-auto"
+                        style="scrollbar-width: none; -ms-overflow-style: none;">
+                        <div style="min-width: 560px; padding: 0 16px 16px;">
+
+                            <!-- Chart.js canvas -->
+                            <div style="height: 130px; position: relative;">
+                                <canvas id="forecastChart"></canvas>
+                            </div>
+
+                            <!-- Condition + Date row (aligned with chart columns) -->
+                            <div id="forecast-labels" class="grid mt-2" style="grid-template-columns: repeat(8, 1fr);">
+                                <!-- JS will inject these cells -->
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                <!-- End 8-day forecast -->
+
+            </div>
+            <!-- End scrollable inner panel -->
+
+        </div>
+        <!-- End right panel wrapper -->
+
+    </main>
+
+    <script>
+        // ══════════════════════════════════════════════════════════
+        // Custom Overlay Scrollbar for the right panel
+        // ══════════════════════════════════════════════════════════
+        (function () {
+            const panel = document.getElementById('right-panel');
+            const track = document.getElementById('custom-scrollbar-track');
+            const thumb = document.getElementById('custom-scrollbar-thumb');
+
+            let hideTimer = null;
+            let isDragging = false;
+            let dragStartY = 0;
+            let dragStartScrollTop = 0;
+
+            // ── Compute thumb height and position ──────────────────
+            function updateThumb() {
+                const trackH = track.clientHeight;
+                const scrollH = panel.scrollHeight;
+                const clientH = panel.clientHeight;
+                if (scrollH <= clientH) {
+                    thumb.style.height = '0';
+                    return;
+                }
+
+                const thumbH = Math.max(28, (clientH / scrollH) * trackH);
+                const thumbT = (panel.scrollTop / (scrollH - clientH)) * (trackH - thumbH);
+
+                thumb.style.height = thumbH + 'px';
+                thumb.style.top = thumbT + 'px';
+            }
+
+            // ── Show / hide logic ──────────────────────────────────
+            function showScrollbar() {
+                track.classList.remove('sb-fading');
+                track.classList.add('sb-visible');
+            }
+
+            function scheduleHide() {
+                clearTimeout(hideTimer);
+                hideTimer = setTimeout(() => {
+                    track.classList.add('sb-fading');
+                    track.addEventListener('transitionend', () => {
+                        track.classList.remove('sb-visible', 'sb-fading');
+                    }, { once: true });
+                }, 10000); // 10s inactivity
+            }
+
+            function onActivity() {
+                showScrollbar();
+                updateThumb();
+                scheduleHide();
+            }
+
+            // ── Listeners ─────────────────────────────────────────
+            panel.addEventListener('scroll', onActivity);
+            panel.addEventListener('mousemove', onActivity);
+
+            // Also trigger on parent wrapper mousemove (covers gap between cards)
+            panel.parentElement.addEventListener('mousemove', onActivity);
+
+            // ── Draggable thumb ───────────────────────────────────
+            thumb.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                dragStartY = e.clientY;
+                dragStartScrollTop = panel.scrollTop;
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const trackH = track.clientHeight;
+                const scrollH = panel.scrollHeight;
+                const clientH = panel.clientHeight;
+                const thumbH = parseFloat(thumb.style.height) || 0;
+                const dy = e.clientY - dragStartY;
+                const ratio = (scrollH - clientH) / (trackH - thumbH);
+                panel.scrollTop = dragStartScrollTop + dy * ratio;
+                updateThumb();
+            });
+
+            document.addEventListener('mouseup', () => {
+                if (isDragging) {
+                    isDragging = false;
+                    document.body.style.userSelect = '';
+                    scheduleHide();
+                }
+            });
+
+            // ── Initial compute ───────────────────────────────────
+            updateThumb();
+            window.addEventListener('resize', updateThumb);
+        })();
+
+        // ══════════════════════════════════════════════════════════
+        // Hourly forecast logic (Now -> End of day + 2)
+        // ══════════════════════════════════════════════════════════
+        (function () {
+            const container = document.getElementById('hourly-forecast-container');
+            const icons = ['☀️', '🌤️', '⛅', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '⛅'];
+
+            // Calculate ranges
+            const now = new Date();
+            // Start at current hour
+            const startHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0);
+
+            // End at midnight (23:59:59) of the day AFTER tomorrow (today + 2 days)
+            const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 23, 59, 59);
+
+            // Generate data points
+            let current = new Date(startHour);
+            const hourlyData = [];
+
+            // Base temperature around 25, oscillating by time of day
+            while (current <= endDate) {
+                const h = current.getHours();
+                const isNow = current.getTime() === startHour.getTime();
+                let label = isNow ? 'Now' : h + ':00';
+
+                // Add day label for midnight to help user orientation
+                if (h === 0 && !isNow) {
+                    const days = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+                    label = days[current.getDay()];
+                }
+
+                // Mock temp: cooler at night, warmer in afternoon
+                const hourOffset = Math.abs(h - 14); // Dist from 2pm
+                const temp = Math.round(28 - (hourOffset * 0.6) + (Math.random() * 2 - 1));
+
+                // Choose icon based loosely on time
+                let iconIdx = Math.floor(Math.random() * icons.length);
+                if (h > 19 || h < 6) iconIdx = 4; // darker clouds at night for mock sake
+
+                hourlyData.push({
+                    time: label,
+                    temp: temp,
+                    icon: icons[iconIdx],
+                    isNow: isNow,
+                    isMidnight: h === 0
+                });
+
+                // Increment by 1 hour
+                current.setHours(current.getHours() + 1);
+            }
+
+            // Render
+            hourlyData.forEach(d => {
+                const el = document.createElement('div');
+                el.className = 'hour-card flex-shrink-0 flex flex-col items-center gap-1 pt-3 pb-2 rounded-xl cursor-pointer w-[64px] border-r border-gray-100 last:border-r-0';
+                if (d.isNow) {
+                    el.classList.add('bg-blue-50/50'); // subtle highlight for 'Now'
+                }
+
+                const timeClass = d.isNow || d.isMidnight ? 'text-blue-600 font-semibold' : 'text-gray-500';
+
+                el.innerHTML = `
+                    <span class="text-2xl">${d.icon}</span>
+                    <span class="${timeClass} text-xs mt-1" style="line-height:1;">${d.time}</span>
+                    <span class="text-gray-800 font-bold text-sm leading-tight">${d.temp}°</span>
+                `;
+                container.appendChild(el);
+            });
+
+            // Hide webkit scrollbar on hourly-forecast-container
+            const style = document.createElement('style');
+            style.textContent = '#hourly-forecast-container::-webkit-scrollbar { display: none; }';
+            document.head.appendChild(style);
+        })();
+
+        // ─── 8-day forecast data (today = 27 Feb 2026) ───
+        const forecastDays = [
+            { label: 'Aujourd\'hui', condition: '☀️', cond: 'Ensoleillé', max: 28, min: 19 },
+            { label: '28/02', condition: '🌦️', cond: 'Pluie', max: 25, min: 17 },
+            { label: '01/03', condition: '🌧️', cond: 'Pluie battante', max: 22, min: 16 },
+            { label: '02/03', condition: '🌥️', cond: 'Nuageux', max: 24, min: 18 },
+            { label: '03/03', condition: '🌦️', cond: 'Bruine', max: 23, min: 15 },
+            { label: '04/03', condition: '⛅', cond: 'Partiellement nuageux', max: 26, min: 18 },
+            { label: '05/03', condition: '☀️', cond: 'Clair', max: 30, min: 20 },
+            { label: '06/03', condition: '🌩️', cond: 'Orageux', max: 21, min: 14 },
+        ];
+
+        // ─── Build condition + date label cells ───
+        const labelsContainer = document.getElementById('forecast-labels');
+        forecastDays.forEach(d => {
+            const cell = document.createElement('div');
+            cell.className = 'flex flex-col items-center gap-0.5';
+            cell.innerHTML = `
+      <span style="font-size:1.25rem;line-height:1.4;">${d.condition}</span>
+      <span style="font-size:0.6rem;color:#6b7280;white-space:nowrap;text-align:center;line-height:1.2;">${d.cond}</span>
+      <span style="font-size:0.6rem;color:#9ca3af;font-weight:600;">${d.label}</span>
+    `;
+            labelsContainer.appendChild(cell);
+        });
+
+        // ─── Chart.js line chart ───
+        const ctx = document.getElementById('forecastChart').getContext('2d');
+
+        // Gradient fills
+        const gradMax = ctx.createLinearGradient(0, 0, 0, 130);
+        gradMax.addColorStop(0, 'rgba(251,146,60,0.35)');
+        gradMax.addColorStop(1, 'rgba(251,146,60,0)');
+
+        const gradMin = ctx.createLinearGradient(0, 0, 0, 130);
+        gradMin.addColorStop(0, 'rgba(96,165,250,0.30)');
+        gradMin.addColorStop(1, 'rgba(96,165,250,0)');
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: forecastDays.map(d => d.label),
+                datasets: [
+                    {
+                        label: 'Max °C',
+                        data: forecastDays.map(d => d.max),
+                        borderColor: '#fb923c',
+                        backgroundColor: gradMax,
+                        borderWidth: 2.5,
+                        pointRadius: 5,
+                        pointBackgroundColor: '#fff',
+                        pointBorderColor: '#fb923c',
+                        pointBorderWidth: 2,
+                        pointHoverRadius: 7,
+                        tension: 0.4,
+                        fill: true,
+                    },
+                    {
+                        label: 'Min °C',
+                        data: forecastDays.map(d => d.min),
+                        borderColor: '#60a5fa',
+                        backgroundColor: gradMin,
+                        borderWidth: 2.5,
+                        pointRadius: 5,
+                        pointBackgroundColor: '#fff',
+                        pointBorderColor: '#60a5fa',
+                        pointBorderWidth: 2,
+                        pointHoverRadius: 7,
+                        tension: 0.4,
+                        fill: true,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1e293b',
+                        titleColor: '#94a3b8',
+                        bodyColor: '#f8fafc',
+                        padding: 10,
+                        cornerRadius: 10,
+                        callbacks: {
+                            title: (items) => forecastDays[items[0].dataIndex].label,
+                            label: (item) => ` ${item.dataset.label}: ${item.raw}°C`,
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        display: false,
+                    },
+                    y: {
+                        display: false,
+                        min: 8,
+                        max: 36,
+                    },
+                },
+            },
+        });
+
+        // Hide webkit scrollbar on forecast-scroll
+        const style = document.createElement('style');
+        style.textContent = '#forecast-scroll::-webkit-scrollbar { display: none; }';
+        document.head.appendChild(style);
+    </script>
+</body>
+
+</html>
